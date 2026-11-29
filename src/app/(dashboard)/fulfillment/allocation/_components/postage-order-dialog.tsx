@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/tooltip"
 import { ProductThumb } from "@/components/products/product-thumb"
 import { loadOrderContents } from "@/lib/actions/allocation"
+import { lineStock } from "@/lib/fulfillment/line-stock"
 import type { PostageStageOrder } from "@/lib/queries/allocation"
 import type { OrderTransaction } from "@/lib/queries/orders"
 import type { ShippingQuoteRow } from "@/lib/queries/shipping-quotes"
@@ -128,6 +129,7 @@ export function PostageOrderDialog({
   const [loaded, setLoaded] = React.useState<{
     orderId: number
     transactions: OrderTransaction[] | null
+    onHand: Record<number, number> | null
     error: string | null
   } | null>(null)
 
@@ -141,7 +143,8 @@ export function PostageOrderDialog({
       if (!active) return
       setLoaded({
         orderId,
-        transactions: result.success ? (result.data ?? []) : null,
+        transactions: result.success ? (result.data?.transactions ?? []) : null,
+        onHand: result.success ? (result.data?.onHand ?? null) : null,
         error: result.success
           ? null
           : (result.error ?? "Could not load the order lines"),
@@ -227,6 +230,7 @@ export function PostageOrderDialog({
               <Contents
                 orderId={order.id}
                 transactions={current?.transactions ?? null}
+                onHand={current?.onHand ?? null}
                 loading={current === null}
                 error={current?.error ?? null}
               />
@@ -503,14 +507,66 @@ function pickedProductIds(transaction: OrderTransaction): number[] {
   ]
 }
 
+/**
+ * Units on hand for one line. Kits show what their scarcest component can
+ * make, with the per-component figures in a tooltip; red when it cannot cover
+ * the quantity ordered.
+ */
+function StockCell({
+  transaction,
+  onHand,
+}: {
+  transaction: OrderTransaction
+  onHand: Record<number, number> | null
+}) {
+  if (onHand === null) return <span className="text-muted-foreground">—</span>
+
+  const stock = lineStock(transaction, onHand)
+  if (stock.available === null) {
+    return <span className="text-muted-foreground">—</span>
+  }
+
+  const short = stock.available < transaction.quantity
+  const figure = (
+    <span className={cn(short && "font-medium text-destructive")}>
+      {stock.available}
+    </span>
+  )
+
+  if (!stock.isKit) return figure
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex cursor-default items-center gap-1">
+          <Badge variant="outline" className="px-1 py-0 text-[10px]">
+            Kit
+          </Badge>
+          {figure}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="text-xs">
+        <p className="mb-1 font-medium">Component stock</p>
+        {stock.components.map((component) => (
+          <p key={component.sku} className="font-mono tabular-nums">
+            {component.sku}: {component.onHand} on hand, {component.perUnit} per kit
+          </p>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function Contents({
   orderId,
   transactions,
+  onHand,
   loading,
   error,
 }: {
   orderId: number
   transactions: OrderTransaction[] | null
+  onHand: Record<number, number> | null
   loading: boolean
   error: string | null
 }) {
@@ -550,6 +606,7 @@ function Contents({
                     absorbs the slack instead of pushing these off the edge. */}
                 <TableHead className="w-32">SKU</TableHead>
                 <TableHead className="w-12 text-right">Qty</TableHead>
+                <TableHead className="w-20 text-right">Stock</TableHead>
                 <TableHead className="w-20 text-right">Price</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
@@ -571,7 +628,9 @@ function Contents({
                   {/* max-w is what makes the clipping real: the table is
                       table-auto, so without a ceiling the cell just grows to
                       fit and no CSS truncation can ever trigger. */}
-                  <TableCell className="max-w-[20rem] text-sm">
+                  {/* whitespace-normal overrides TableCell's default nowrap,
+                      so a long title wraps instead of running into SKU. */}
+                  <TableCell className="max-w-[20rem] text-sm whitespace-normal break-words">
                     <span title={transaction.item_title ?? undefined}>
                       {shortenItemTitle(transaction.item_title) || "—"}
                     </span>
@@ -604,6 +663,9 @@ function Contents({
                   </TableCell>
                   <TableCell className="text-right text-sm tabular-nums">
                     {transaction.quantity}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums">
+                    <StockCell transaction={transaction} onHand={onHand} />
                   </TableCell>
                   <TableCell className="text-right text-sm tabular-nums">
                     {formatMoney(transaction.sale_price)}

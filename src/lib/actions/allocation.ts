@@ -396,7 +396,7 @@ export async function getPostageCheckStatus(
  */
 export async function loadOrderContents(
   orderId: number
-): Promise<ActionResult<OrderTransaction[]>> {
+): Promise<ActionResult<OrderContents>> {
   if (!Number.isInteger(orderId) || orderId <= 0) {
     return { success: false, error: "Invalid order" }
   }
@@ -404,7 +404,44 @@ export async function loadOrderContents(
   const supabase = await createClient()
   const { transactions, error } = await fetchOrderTransactionsWithItems(supabase, orderId)
   if (error) return { success: false, error }
-  return { success: true, data: transactions }
+
+  // On-hand for the products this order actually picks -- the components for
+  // a kit, since kits hold no stock of their own. Kept out of the shared
+  // fetchOrderTransactionsWithItems: the order page and dispatch do not need it.
+  const productIds = [
+    ...new Set(
+      transactions.flatMap((t) =>
+        t.items
+          .map((item) => item.product_id)
+          .filter((id): id is number => id !== null)
+      )
+    ),
+  ]
+
+  const onHand: Record<number, number> = {}
+  let stockError: string | undefined
+  if (productIds.length > 0) {
+    const { data: stock, error: stockQueryError } = await supabase
+      .from("product_stock")
+      .select("product_id, on_hand")
+      .in("product_id", productIds)
+
+    // A failed stock lookup costs the column its numbers, not the dialog its
+    // lines, so it is reported alongside the data rather than as a failure.
+    if (stockQueryError) stockError = stockQueryError.message
+    else for (const row of stock ?? []) onHand[row.product_id] = row.on_hand
+  }
+
+  return {
+    success: true,
+    data: { transactions, onHand: stockError ? null : onHand },
+  }
+}
+
+export type OrderContents = {
+  transactions: OrderTransaction[]
+  /** product id -> on hand. Null when the stock lookup failed. */
+  onHand: Record<number, number> | null
 }
 
 export type ApprovalResult = { warning?: string }
