@@ -97,6 +97,29 @@ export function DispatchItemsList({
               )}
             >
               <div className="flex items-start gap-4">
+                {/* First thing the eye lands on, ahead of the photo: multi-unit
+                    lines were being picked as one. Anything above 1 is set
+                    solid so it cannot be read past. */}
+                <div
+                  className={cn(
+                    "flex w-16 shrink-0 flex-col items-center justify-center self-stretch rounded-lg",
+                    item.quantity > 1
+                      ? "bg-destructive text-white ring-2 ring-destructive/30"
+                      : "bg-muted text-foreground"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "text-xs",
+                      item.quantity > 1 ? "font-semibold text-white/90" : "text-muted-foreground"
+                    )}
+                  >
+                    Qty
+                  </span>
+                  <span className="text-3xl leading-none font-bold tabular-nums">
+                    {item.quantity > 1 ? `×${item.quantity}` : item.quantity}
+                  </span>
+                </div>
                 <ProductThumb
                   src={item.image_url}
                   alt={item.product_name ?? item.sku}
@@ -118,12 +141,6 @@ export function DispatchItemsList({
                       </Link>
                     </span>
                   ) : null}
-                </div>
-                <div className="flex shrink-0 flex-col items-end">
-                  <span className="text-xs text-muted-foreground">Qty</span>
-                  <span className="text-3xl leading-none font-semibold tabular-nums text-foreground">
-                    {item.quantity}
-                  </span>
                 </div>
               </div>
 
