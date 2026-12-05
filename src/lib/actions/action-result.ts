@@ -29,3 +29,12 @@ const CHECK_VIOLATION = "23514"
 export function isCheckViolation(error: { code?: string } | null): boolean {
   return error?.code === CHECK_VIOLATION
 }
+
+// A string that would be both a product's SKU and another product's alias
+// (migration 20261206100000). Raised from either side, so an alias can never
+// silently shadow, or be shadowed by, a real SKU.
+const SKU_ALIAS_CONFLICT = "GO004"
+
+export function isSkuAliasConflict(error: { code?: string } | null): boolean {
+  return error?.code === SKU_ALIAS_CONFLICT
+}

@@ -200,3 +200,9 @@
 - **发票号只有一份公式**：`public.format_invoice_number(bigint)`，`import_platform_order()` 与 `create_manual_order()` 都调用它。严禁在任何新的建单路径里再内联 `to_hex` 拼接，两份公式漂移会让不同来源的订单编号规则悄悄不一致。
 - **空订单必须在 Allocation 批准时被拦下**：`requireItems()`（`src/lib/actions/allocation.ts`）在两条批准路径的任何写入之前执行。`dispatch_order()` 会照常发出没有商品的订单（只是不扣库存），所以这是面单花钱之前最后一道关，不可删除，新增批准路径时也要调用它。
 
+
+# 29. SKU 别名（product_sku_aliases）
+- **范围**：平台 listing 的 SKU 与本地不一致时，在本地登记别名（迁移 `20261206100000`），**不改 SKU**（2026-12-06 用户决策：`_` / `|` 变体约 1,500 个，两平台与本库同步改名风险过大）。`rebuild_order_items` 先按 SKU、未命中再按别名解析。详见 `docs/product-sku-aliases.md`。
+- **别名与 SKU 永不重叠**：两个方向都由触发器抛 `GO004`。重叠不会报错，而是 SKU 优先、原本经别名解析的订单在下次重建时**静默换成另一个商品**。新增任何写 `products.sku` 的路径都要处理 `isSkuAliasConflict()`。
+- **建别名只重连未发货订单**：`create_product_sku_alias()` 跳过 `completed` / `cancelled`——它们发货时没扣这一行的库存，事后补上 `product_id` 会伪造一笔出库。不要放宽。
+- **TS 侧把 label 解析成商品必须走 `resolveSkuLabels()`**，与 SQL 同口径（SKU 优先、`upper(trim())`），否则同一行在明细里已解析、在上一层却显示未解析。

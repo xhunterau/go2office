@@ -230,6 +230,43 @@ export type Database = {
           },
         ]
       }
+      // Other spellings of a product's SKU, as a marketplace sends it
+      // (migration 20261206100000). rebuild_order_items falls back to it when
+      // a label matches no SKU. alias is stored upper(btrim()) and can never
+      // equal a products.sku (GO004 from either side).
+      product_sku_aliases: {
+        Row: {
+          id: number
+          alias: string
+          product_id: number
+          note: string | null
+          created_at: string
+          created_by: string | null
+        }
+        Insert: {
+          alias: string
+          product_id: number
+          note?: string | null
+          created_at?: string
+          created_by?: string | null
+        }
+        Update: {
+          alias?: string
+          product_id?: number
+          note?: string | null
+          created_at?: string
+          created_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_sku_aliases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pricing_settings: {
         Row: {
           id: number
@@ -1820,6 +1857,16 @@ export type Database = {
           p_postage?: number
           p_discount?: number
           p_comments?: string | null
+        }
+        Returns: Json
+      }
+      // Returns { id, alias, relinked }: relinked counts the unshipped
+      // order lines re-resolved through the new alias.
+      create_product_sku_alias: {
+        Args: {
+          p_alias: string
+          p_product_id: number
+          p_note?: string | null
         }
         Returns: Json
       }

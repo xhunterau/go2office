@@ -11,6 +11,7 @@ import {
   fetchProductStockLines,
 } from "@/lib/queries/inventory"
 import { fetchLocationOptions } from "@/lib/queries/locations"
+import { fetchProductSkuAliases } from "@/lib/queries/product-sku-aliases"
 import {
   fetchKitComponentCosts,
   fetchProductPricing,
@@ -26,6 +27,7 @@ import { ProductKitPanel } from "./_components/product-kit-panel"
 import { ProductOverview } from "./_components/product-overview"
 import { ProductPricingPanel } from "./_components/product-pricing-panel"
 import { ProductStockPanel } from "./_components/product-stock-panel"
+import { ProductSkuAliasesPanel } from "./_components/product-sku-aliases-panel"
 import { ProductUsedInPanel } from "./_components/product-used-in-panel"
 
 export default async function ProductDetailPage({
@@ -70,8 +72,16 @@ export default async function ProductDetailPage({
   // Kits are barred from holding stock (migration 20260801130000), so the three
   // stock queries are skipped for them — the panel renders an explanation
   // instead of a table.
-  const [kit, pricing, componentCosts, stock, history, locations, usedIn] =
-    await Promise.all([
+  const [
+    kit,
+    pricing,
+    componentCosts,
+    stock,
+    history,
+    locations,
+    usedIn,
+    aliases,
+  ] = await Promise.all([
       product.is_kit
         ? fetchProductKitItems(supabase, product.id)
         : Promise.resolve({ items: [], error: null }),
@@ -89,6 +99,7 @@ export default async function ProductDetailPage({
         ? Promise.resolve({ options: [], error: null })
         : fetchLocationOptions(supabase),
       fetchKitsContainingProduct(supabase, product.id),
+      fetchProductSkuAliases(supabase, product.id),
     ])
 
   // Hide the tab when the product is used nowhere, but keep it when the lookup
@@ -142,6 +153,13 @@ export default async function ProductDetailPage({
         }
         usedIn={
           <ProductUsedInPanel parents={usedIn.parents} error={usedIn.error} />
+        }
+        aliases={
+          <ProductSkuAliasesPanel
+            product={{ id: product.id, sku: product.sku }}
+            aliases={aliases.aliases}
+            error={aliases.error}
+          />
         }
       />
     </div>

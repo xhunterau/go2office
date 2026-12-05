@@ -11,6 +11,7 @@ import {
 } from "@/lib/queries/products"
 import {
   isForeignKeyViolation,
+  isSkuAliasConflict,
   isUniqueViolation,
   type ActionResult,
 } from "@/lib/actions/action-result"
@@ -140,7 +141,9 @@ export async function createProduct(
       success: false,
       error: isUniqueViolation(updateError)
         ? "A product with this SKU already exists."
-        : updateError.message,
+        : isSkuAliasConflict(updateError)
+          ? `The SKU ${sku} is already registered as an alias of another product. Remove that alias first.`
+          : updateError.message,
     }
   }
 

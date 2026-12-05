@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
+  Link2,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -21,6 +22,7 @@ import { ProductThumb } from "@/components/products/product-thumb"
 import { formatMoney } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/providers/confirm-provider"
+import { SkuAliasDialog } from "@/components/products/sku-alias-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -64,6 +66,8 @@ export function OrderTransactionsTable({
   const [editing, setEditing] = React.useState<OrderTransaction | null>(null)
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [createOpen, setCreateOpen] = React.useState(false)
+  // The unresolved label being linked to a product, or null.
+  const [linkingLabel, setLinkingLabel] = React.useState<string | null>(null)
   const [isPending, startTransition] = React.useTransition()
 
   function openEditor(transaction: OrderTransaction) {
@@ -237,6 +241,25 @@ export function OrderTransactionsTable({
                               <Pencil />
                               Edit line
                             </DropdownMenuItem>
+                            {/* Only when the label itself resolves to
+                                nothing (not even through an alias). A label
+                                that resolves to a kit with an empty BOM is
+                                also unresolved, but an alias would not help
+                                it -- its fix is on the kit. */}
+                            {transaction.hasUnresolved &&
+                              transaction.product_id === null &&
+                              transaction.custom_label?.trim() && (
+                                <DropdownMenuItem
+                                  onSelect={() =>
+                                    setLinkingLabel(
+                                      transaction.custom_label?.trim() ?? null
+                                    )
+                                  }
+                                >
+                                  <Link2 />
+                                  Link SKU to product
+                                </DropdownMenuItem>
+                              )}
                             <DropdownMenuItem
                               variant="destructive"
                               onSelect={() => void handleDelete(transaction)}
@@ -273,6 +296,15 @@ export function OrderTransactionsTable({
         <TransactionCreateDialog
           onOpenChange={setCreateOpen}
           orderId={orderId}
+        />
+      )}
+
+      {linkingLabel !== null && (
+        <SkuAliasDialog
+          fixedAlias={linkingLabel}
+          onOpenChange={(open) => {
+            if (!open) setLinkingLabel(null)
+          }}
         />
       )}
 

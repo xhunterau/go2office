@@ -7,6 +7,10 @@ import {
   type ShippingMethod,
 } from "@/lib/orders/shipping-method"
 import {
+  normalizeSku,
+  resolveSkuLabels,
+} from "@/lib/queries/product-sku-aliases"
+import {
   dateParam,
   enumParam,
   escapeLike,
@@ -289,21 +293,20 @@ export async function fetchOrderList(
   // The SKU dimension is the only one that cannot be expressed as a filter on
   // this query alone: orders -> order_transactions -> order_items is two hops.
   // The SKU is resolved to a product_id first, against the unique index on
-  // products.sku, so the second hop is an equality on an indexed column.
+  // products.sku (or, failing that, product_sku_aliases.alias -- searching for
+  // the spelling a platform uses finds the same orders), so the second hop is
+  // an equality on an indexed column.
   let skuProductId: number | null = null
   if (term !== null && filters.searchField === "sku") {
-    const { data, error } = await supabase
-      .from("products")
-      .select("id")
-      .eq("sku", term)
-      .maybeSingle()
+    const { products, error } = await resolveSkuLabels(supabase, [term])
 
-    if (error) return { ...EMPTY, error: error.message }
+    if (error) return { ...EMPTY, error }
+    const product = products.values().next().value
     // No such SKU at all. Reported separately from an empty result so the page
     // can say "no product matches this SKU" instead of implying the product
     // exists but has never sold.
-    if (!data) return { ...EMPTY, unknownSku: true, error: null }
-    skuProductId = data.id
+    if (!product) return { ...EMPTY, unknownSku: true, error: null }
+    skuProductId = product.id
   }
 
   // The order number lives on order_transactions, one per line, and a merged
@@ -681,38 +684,21 @@ export async function fetchOrderTransactionsWithItems(
 
   const raw = (data ?? []) as unknown as Raw[]
 
-  // Thumbnails, in one extra round trip keyed on this order's SKUs.
+  // Thumbnails and product links, keyed on this order's SKUs.
   //
   // Not an embed: order_transactions has no foreign key to products -- the two
-  // are joined on custom_label = sku, which PostgREST cannot express. The lookup
-  // rides the unique index on products.sku and covers a handful of labels per
-  // order, so it costs one query regardless of line count.
-  const labels = [
-    ...new Set(
-      raw
-        .map((t) => t.custom_label)
-        .filter((label): label is string => Boolean(label))
-    ),
-  ]
+  // are joined on custom_label = sku (or an alias of it), which PostgREST cannot
+  // express. resolveSkuLabels matches the way rebuild_order_items does, so a
+  // line resolved through an alias links to its product here too.
+  const labels = raw
+    .map((t) => t.custom_label)
+    .filter((label): label is string => Boolean(label))
 
-  const productBySku = new Map<string, { id: number; image_url: string | null }>()
-  if (labels.length > 0) {
-    const { data: products, error: productsError } = await supabase
-      .from("products")
-      .select("id, sku, image_url")
-      .in("sku", labels)
-
-    // A failed thumbnail lookup costs the expansion its pictures, not its
-    // contents, so it is not raised to the caller as an error.
-    if (!productsError) {
-      for (const product of products ?? []) {
-        productBySku.set(product.sku, {
-          id: product.id,
-          image_url: product.image_url,
-        })
-      }
-    }
-  }
+  // A failed thumbnail lookup costs the expansion its pictures, not its
+  // contents, so it is not raised to the caller as an error.
+  const { products: productBySku } = await resolveSkuLabels(supabase, labels)
+  const productFor = (label: string | null) =>
+    label ? productBySku.get(normalizeSku(label)) : undefined
 
   const transactions = raw.map((t) => {
     const items: OrderPickedItem[] = t.order_items
@@ -743,12 +729,8 @@ export async function fetchOrderTransactionsWithItems(
       transaction_id_ebay: t.transaction_id_ebay,
       items,
       hasUnresolved: items.some((item) => item.product_id === null),
-      image_url: t.custom_label
-        ? (productBySku.get(t.custom_label)?.image_url ?? null)
-        : null,
-      product_id: t.custom_label
-        ? (productBySku.get(t.custom_label)?.id ?? null)
-        : null,
+      image_url: productFor(t.custom_label)?.image_url ?? null,
+      product_id: productFor(t.custom_label)?.id ?? null,
     }
   })
 
