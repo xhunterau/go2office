@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   VARIANT_LABEL_MAX_LENGTH,
+  defaultVariantName,
+  newVariantFormSchema,
   variantFormSchema,
+  variantSku,
   variantUpdateSchema,
 } from "@/lib/validations/product-variant"
 
@@ -68,5 +71,49 @@ describe("variantUpdateSchema", () => {
       parent_product_id: 0,
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe("newVariantFormSchema", () => {
+  const parse = (suffix: string) =>
+    newVariantFormSchema.safeParse({ suffix, variant_label: "Navy", name: "" })
+
+  it("upper-cases and trims the suffix", () => {
+    const result = parse("  nv ")
+    expect(result.success && result.data.suffix).toBe("NV")
+  })
+
+  it("accepts a two-part suffix joined by |", () => {
+    const result = parse("l|bk")
+    expect(result.success && result.data.suffix).toBe("L|BK")
+  })
+
+  it.each(["", "N V", "NV|", "|NV", "L|BK|X", "NV_", "N-V"])(
+    "rejects %j",
+    (suffix) => {
+      expect(parse(suffix).success).toBe(false)
+    }
+  )
+
+  it("requires a label", () => {
+    const result = newVariantFormSchema.safeParse({
+      suffix: "NV",
+      variant_label: " ",
+      name: "",
+    })
+    expect(result.success).toBe(false)
+  })
+})
+
+describe("variant SKU and name helpers", () => {
+  it("joins the parent SKU and suffix with |", () => {
+    expect(variantSku("GB00001SF", "NV")).toBe("GB00001SF|NV")
+  })
+
+  it("names the variant after its parent and label", () => {
+    expect(defaultVariantName("Organizer Bag", "Navy")).toBe(
+      "Organizer Bag - Navy"
+    )
+    expect(defaultVariantName(null, "Navy")).toBe("Navy")
   })
 })

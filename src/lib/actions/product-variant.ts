@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import {
   isForeignKeyViolation,
+  isSkuAliasConflict,
+  isUniqueViolation,
   isVariantRuleViolation,
   type ActionResult,
 } from "@/lib/actions/action-result"
@@ -12,7 +14,12 @@ import {
   searchVariantCandidates,
   type VariantCandidate,
 } from "@/lib/queries/product-variants"
-import { variantUpdateSchema } from "@/lib/validations/product-variant"
+import {
+  defaultVariantName,
+  newVariantSchema,
+  variantSku,
+  variantUpdateSchema,
+} from "@/lib/validations/product-variant"
 
 // Every member of the family shows the family, so the old parent, the new
 // parent and the variant itself are all refreshed.
@@ -98,4 +105,118 @@ export async function searchVariantCandidatesAction(
 
   if (error) return { success: false, error }
   return { success: true, data: candidates }
+}
+
+// Creates a new product as a variant of a parent, in one INSERT.
+//
+// What is copied from the parent is what a colour or size of the same product
+// almost always shares: brand, origin, supplier, prices, GST, weight and
+// dimensions, description. Not copied: the image, model, UPC and eBay title
+// (each identifies one variant), the comment, and the remeasure flag.
+// Everything copied stays editable on the new product's page.
+//
+// The SKU is `<parent SKU>|<suffix>`. It does not embed the new id, so unlike
+// createProduct there is no placeholder-then-rename dance.
+export async function createProductVariant(
+  input: unknown
+): Promise<ActionResult<{ id: number; sku: string }>> {
+  const parsed = newVariantSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid input",
+    }
+  }
+  const { parent_product_id, suffix, variant_label, name } = parsed.data
+
+  const supabase = await createClient()
+
+  const { data: parent, error: parentError } = await supabase
+    .from("products")
+    .select(
+      `sku, name, is_kit, parent_product_id, brand_id, origin_id, supplier_id,
+       currency, purchase_price, retail_price, is_gst, weight, length, width,
+       height, description`
+    )
+    .eq("id", parent_product_id)
+    .maybeSingle()
+
+  if (parentError) return { success: false, error: parentError.message }
+  if (!parent) return { success: false, error: "Parent product not found" }
+  // products_variant_guard would refuse these too; checked first so the
+  // message names the actual problem rather than a constraint.
+  if (parent.is_kit) {
+    return { success: false, error: "A kit cannot have variants." }
+  }
+  if (parent.parent_product_id !== null) {
+    return {
+      success: false,
+      error: `${parent.sku} is itself a variant. Add the new variant to its parent instead.`,
+    }
+  }
+
+  const sku = variantSku(parent.sku, suffix)
+
+  // The same variant under the other separator (GB00463AF_AG next to a new
+  // GB00463AF|AG) would be a second product for one colour. The unique index
+  // cannot see that, so it is checked here.
+  const twin = sku.replaceAll("|", "_")
+  const { data: existing, error: existingError } = await supabase
+    .from("products")
+    .select("sku")
+    .in("sku", [sku, twin])
+    .limit(1)
+    .maybeSingle()
+  if (existingError) return { success: false, error: existingError.message }
+  if (existing) {
+    return {
+      success: false,
+      error: `${existing.sku} already exists. Choose a different suffix.`,
+    }
+  }
+
+  const { data: created, error } = await supabase
+    .from("products")
+    .insert({
+      sku,
+      name: name || defaultVariantName(parent.name, variant_label),
+      parent_product_id,
+      variant_label,
+      brand_id: parent.brand_id,
+      origin_id: parent.origin_id,
+      supplier_id: parent.supplier_id,
+      currency: parent.currency,
+      purchase_price: parent.purchase_price,
+      retail_price: parent.retail_price,
+      is_gst: parent.is_gst,
+      weight: parent.weight,
+      length: parent.length,
+      width: parent.width,
+      height: parent.height,
+      description: parent.description,
+      is_active: true,
+      is_kit: false,
+    })
+    .select("id, sku")
+    .single()
+
+  if (error) {
+    if (isUniqueViolation(error)) {
+      return {
+        success: false,
+        error: `${sku} already exists. Choose a different suffix.`,
+      }
+    }
+    if (isSkuAliasConflict(error)) {
+      return {
+        success: false,
+        error: `${sku} is already registered as an SKU alias of another product. Remove that alias first, or choose a different suffix.`,
+      }
+    }
+    if (isVariantRuleViolation(error)) return { success: false, error: error.message }
+    return { success: false, error: error.message }
+  }
+
+  revalidateFamily([parent_product_id, created.id])
+  return { success: true, data: created }
 }

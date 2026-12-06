@@ -36,3 +36,54 @@ export const variantUpdateSchema = z.object({
 })
 
 export type VariantUpdateInput = z.input<typeof variantUpdateSchema>
+
+// ---------------------------------------------------------------------------
+// New Variant: a new product created under a parent, its SKU built as
+// `<parent SKU>|<suffix>` to match the existing variants (GB00001SF|BK,
+// GB00045SF|L|BK).
+// ---------------------------------------------------------------------------
+
+export const VARIANT_SUFFIX_MAX_LENGTH = 20
+
+// Letters and digits, optionally two parts joined by "|" (size|colour). Upper-
+// cased first, because products_normalize_fields upper-cases the SKU anyway and
+// the preview should show what will be stored.
+export const variantSuffix = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .min(1, "Suffix is required")
+  .max(VARIANT_SUFFIX_MAX_LENGTH, "Suffix is too long")
+  .regex(
+    /^[A-Z0-9]+(\|[A-Z0-9]+)?$/,
+    "Use letters and digits only, e.g. NV or L|BK"
+  )
+
+const requiredLabel = variantLabel.min(1, "Variant label is required")
+
+// Name is optional: left empty, the server names the product
+// "<parent name> - <label>", the commonest pattern among existing variants.
+const variantName = z.string().trim().max(255, "Name is too long")
+
+export const newVariantFormSchema = z.object({
+  suffix: variantSuffix,
+  variant_label: requiredLabel,
+  name: variantName,
+})
+
+export type NewVariantFormValues = z.input<typeof newVariantFormSchema>
+
+export const newVariantSchema = newVariantFormSchema.extend({
+  parent_product_id: z.coerce.number().int().positive("Parent is required"),
+})
+
+export function variantSku(parentSku: string, suffix: string): string {
+  return `${parentSku}|${suffix}`
+}
+
+export function defaultVariantName(
+  parentName: string | null,
+  label: string
+): string {
+  return parentName ? `${parentName} - ${label}` : label
+}

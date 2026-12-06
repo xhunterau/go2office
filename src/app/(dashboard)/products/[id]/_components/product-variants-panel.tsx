@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Layers, Link2, Pencil, Plus, Unlink } from "lucide-react"
+import { CopyPlus, Layers, Link2, Pencil, Plus, Unlink } from "lucide-react"
 import { toast } from "sonner"
 
 import type { VariantFamily, VariantMember } from "@/lib/queries/product-variants"
@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ProductNewVariantDialog } from "./product-new-variant-dialog"
 import {
   ProductVariantDialog,
   type VariantDialogMode,
@@ -44,6 +45,7 @@ export function ProductVariantsPanel({
   product: {
     id: number
     sku: string
+    name: string | null
     parent_product_id: number | null
     variant_label: string | null
   }
@@ -53,6 +55,7 @@ export function ProductVariantsPanel({
   const confirm = useConfirm()
   const [isPending, startTransition] = React.useTransition()
   const [dialog, setDialog] = React.useState<VariantDialogMode | null>(null)
+  const [newOpen, setNewOpen] = React.useState(false)
 
   const isVariant = product.parent_product_id !== null
   const isParent = !isVariant && family.variants.length > 0
@@ -125,21 +128,27 @@ export function ProductVariantsPanel({
             </Button>
           )}
           {!isVariant && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isPending}
-              onClick={() =>
-                setDialog({
-                  kind: "variant",
-                  productId: product.id,
-                  productSku: product.sku,
-                })
-              }
-            >
-              <Plus />
-              Add Variant
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isPending}
+                onClick={() =>
+                  setDialog({
+                    kind: "variant",
+                    productId: product.id,
+                    productSku: product.sku,
+                  })
+                }
+              >
+                <Plus />
+                Add Existing
+              </Button>
+              <Button size="sm" disabled={isPending} onClick={() => setNewOpen(true)}>
+                <CopyPlus />
+                New Variant
+              </Button>
+            </>
           )}
         </CardAction>
       </CardHeader>
@@ -216,6 +225,10 @@ export function ProductVariantsPanel({
           </div>
         )}
       </CardContent>
+
+      {newOpen && (
+        <ProductNewVariantDialog parent={product} onOpenChange={setNewOpen} />
+      )}
 
       {dialog && (
         <ProductVariantDialog

@@ -78,8 +78,29 @@ and all of its variants, with each one's label and stock on hand.
 | The product is… | Available actions |
 |---|---|
 | A variant | **Change Parent** |
-| A parent | **Add Variant**; edit a variant's label; remove a variant from the family |
-| Standalone | **Set Parent**, **Add Variant** |
+| A parent | **New Variant**, **Add Existing**; edit a variant's label; remove a variant from the family |
+| Standalone | **Set Parent**, **New Variant**, **Add Existing** |
 
-New products created in the system get a generated SKU with no separator, so
-they have to be linked by hand.
+### New Variant
+
+On a parent (or standalone) product, **New Variant** creates the variant
+directly:
+
+- **SKU** is `<parent SKU>|<suffix>`, e.g. `GB00001SF|NV` or `GB00045SF|L|BK`.
+  The suffix is letters and digits, optionally two parts joined by `|`.
+- **Rejected** when that SKU, or the same SKU with `_` in place of `|`, already
+  exists. A second product for one colour would split its stock and sales.
+  Also rejected when the SKU is already an SKU alias (`GO004`).
+- **Copied from the parent:** brand, origin, supplier, currency, purchase and
+  retail price, GST, weight, dimensions, description. All of these stay
+  editable on the new product's page.
+- **Not copied:** image, model, UPC, eBay title, comment, remeasure flag. Each of
+  these identifies a single variant.
+- **Name** defaults to `<parent name> - <label>`.
+  `products_normalize_fields` title-cases it on write.
+- **Action:** `createProductVariant` in `src/lib/actions/product-variant.ts`.
+  It is a single INSERT, with no placeholder SKU step, because the SKU does not
+  embed the new id.
+
+**Add Existing** links a product that already exists. Its SKU stays whatever it
+is: products created through `/products` get a generated SKU with no separator.
