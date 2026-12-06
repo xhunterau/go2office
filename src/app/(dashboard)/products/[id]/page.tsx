@@ -12,6 +12,7 @@ import {
 } from "@/lib/queries/inventory"
 import { fetchLocationOptions } from "@/lib/queries/locations"
 import { fetchProductSkuAliases } from "@/lib/queries/product-sku-aliases"
+import { fetchVariantFamily } from "@/lib/queries/product-variants"
 import {
   fetchKitComponentCosts,
   fetchProductPricing,
@@ -29,6 +30,7 @@ import { ProductPricingPanel } from "./_components/product-pricing-panel"
 import { ProductStockPanel } from "./_components/product-stock-panel"
 import { ProductSkuAliasesPanel } from "./_components/product-sku-aliases-panel"
 import { ProductUsedInPanel } from "./_components/product-used-in-panel"
+import { ProductVariantsPanel } from "./_components/product-variants-panel"
 
 export default async function ProductDetailPage({
   params,
@@ -81,6 +83,7 @@ export default async function ProductDetailPage({
     locations,
     usedIn,
     aliases,
+    variants,
   ] = await Promise.all([
       product.is_kit
         ? fetchProductKitItems(supabase, product.id)
@@ -100,6 +103,10 @@ export default async function ProductDetailPage({
         : fetchLocationOptions(supabase),
       fetchKitsContainingProduct(supabase, product.id),
       fetchProductSkuAliases(supabase, product.id),
+      // Kits take no part in variant families (products_variant_guard).
+      product.is_kit
+        ? Promise.resolve({ family: { parent: null, variants: [] }, error: null })
+        : fetchVariantFamily(supabase, product),
     ])
 
   // Hide the tab when the product is used nowhere, but keep it when the lookup
@@ -117,6 +124,7 @@ export default async function ProductDetailPage({
       <ProductDetailTabs
         showKitTab={product.is_kit}
         showUsedInTab={showUsedInTab}
+        showVariantsTab={!product.is_kit}
         overview={
           <ProductOverview
             product={product}
@@ -153,6 +161,13 @@ export default async function ProductDetailPage({
         }
         usedIn={
           <ProductUsedInPanel parents={usedIn.parents} error={usedIn.error} />
+        }
+        variants={
+          <ProductVariantsPanel
+            product={product}
+            family={variants.family}
+            error={variants.error}
+          />
         }
         aliases={
           <ProductSkuAliasesPanel

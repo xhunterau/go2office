@@ -206,3 +206,7 @@
 - **别名与 SKU 永不重叠**：两个方向都由触发器抛 `GO004`。重叠不会报错，而是 SKU 优先、原本经别名解析的订单在下次重建时**静默换成另一个商品**。新增任何写 `products.sku` 的路径都要处理 `isSkuAliasConflict()`。
 - **建别名只重连未发货订单**：`create_product_sku_alias()` 跳过 `completed` / `cancelled`——它们发货时没扣这一行的库存，事后补上 `product_id` 会伪造一笔出库。不要放宽。
 - **TS 侧把 label 解析成商品必须走 `resolveSkuLabels()`**，与 SQL 同口径（SKU 优先、`upper(trim())`），否则同一行在明细里已解析、在上一层却显示未解析。
+
+# 30. 商品变体关系（products.parent_product_id）
+- **只按本地 SKU 推导，纯描述**（2026-12-06 用户决策）：`GB00001SF|BK` 的父款是 `GB00001SF`。库存、价格、套装、订单匹配、发货**都不读它**，父款照常持有库存和销售。与 Shopify 分组不一致是已知的（148 个多款式商品只对上 36 个），以后对齐 Shopify 时**新增列**，不要改这两列的含义。详见 `docs/product-variants.md`。
+- **一层、无套装**：由 `products_variant_guard` 触发器（`GO005`）强制。严禁在应用层「绕开」它去建两层关系——"一个父款加它的子款"是 Variants 页唯一能正确展示的形状。

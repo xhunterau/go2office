@@ -105,6 +105,10 @@ export type Database = {
           remeasure_requested_at: string | null
           remeasure_note: string | null
           remeasure_requested_by: string | null
+          // Variant of another product (migration 20261206110000): one level,
+          // no kits, guarded by products_variant_guard (GO005).
+          parent_product_id: number | null
+          variant_label: string | null
         }
         Insert: {
           id?: number
@@ -134,6 +138,8 @@ export type Database = {
           remeasure_requested_at?: string | null
           remeasure_note?: string | null
           remeasure_requested_by?: string | null
+          parent_product_id?: number | null
+          variant_label?: string | null
         }
         Update: {
           id?: number
@@ -163,8 +169,17 @@ export type Database = {
           remeasure_requested_at?: string | null
           remeasure_note?: string | null
           remeasure_requested_by?: string | null
+          parent_product_id?: number | null
+          variant_label?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "products_parent_product_id_fkey"
+            columns: ["parent_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "products_brand_id_fkey"
             columns: ["brand_id"]

@@ -11,6 +11,7 @@ export const PRODUCT_TABS = [
   "stock",
   "kit",
   "used-in",
+  "variants",
   "aliases",
 ] as const
 export type ProductTab = (typeof PRODUCT_TABS)[number]
@@ -20,20 +21,24 @@ export type ProductTab = (typeof PRODUCT_TABS)[number]
 export function ProductDetailTabs({
   showKitTab,
   showUsedInTab,
+  showVariantsTab,
   overview,
   pricing,
   stock,
   kit,
   usedIn,
+  variants,
   aliases,
 }: {
   showKitTab: boolean
   showUsedInTab: boolean
+  showVariantsTab: boolean
   overview: React.ReactNode
   pricing: React.ReactNode
   stock: React.ReactNode
   kit: React.ReactNode
   usedIn: React.ReactNode
+  variants: React.ReactNode
   aliases: React.ReactNode
 }) {
   const router = useRouter()
@@ -46,7 +51,8 @@ export function ProductDetailTabs({
     requested === "pricing" ||
     requested === "aliases" ||
     (requested === "kit" && showKitTab) ||
-    (requested === "used-in" && showUsedInTab)
+    (requested === "used-in" && showUsedInTab) ||
+    (requested === "variants" && showVariantsTab)
       ? requested
       : "overview"
 
@@ -70,6 +76,7 @@ export function ProductDetailTabs({
         <TabsTrigger value="stock">Stock</TabsTrigger>
         {showKitTab && <TabsTrigger value="kit">Kit Components</TabsTrigger>}
         {showUsedInTab && <TabsTrigger value="used-in">Used In</TabsTrigger>}
+        {showVariantsTab && <TabsTrigger value="variants">Variants</TabsTrigger>}
         <TabsTrigger value="aliases">SKU Aliases</TabsTrigger>
       </TabsList>
 
@@ -78,6 +85,7 @@ export function ProductDetailTabs({
       <TabsContent value="stock">{stock}</TabsContent>
       {showKitTab && <TabsContent value="kit">{kit}</TabsContent>}
       {showUsedInTab && <TabsContent value="used-in">{usedIn}</TabsContent>}
+      {showVariantsTab && <TabsContent value="variants">{variants}</TabsContent>}
       <TabsContent value="aliases">{aliases}</TabsContent>
     </Tabs>
   )

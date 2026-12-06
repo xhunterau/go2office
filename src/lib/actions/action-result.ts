@@ -38,3 +38,12 @@ const SKU_ALIAS_CONFLICT = "GO004"
 export function isSkuAliasConflict(error: { code?: string } | null): boolean {
   return error?.code === SKU_ALIAS_CONFLICT
 }
+
+// A variant relationship products_variant_guard refuses: more than one level,
+// or a kit on either side (migration 20261206110000). The message names the
+// product and is written to be shown as-is.
+const VARIANT_RULE_VIOLATION = "GO005"
+
+export function isVariantRuleViolation(error: { code?: string } | null): boolean {
+  return error?.code === VARIANT_RULE_VIOLATION
+}
