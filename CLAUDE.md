@@ -210,4 +210,5 @@
 # 30. 商品变体关系（products.parent_product_id）
 - **只按本地 SKU 推导，纯描述**（2026-12-06 用户决策）：`GB00001SF|BK` 的父款是 `GB00001SF`。库存、价格、套装、订单匹配、发货**都不读它**，父款照常持有库存和销售。与 Shopify 分组不一致是已知的（148 个多款式商品只对上 36 个），以后对齐 Shopify 时**新增列**，不要改这两列的含义。详见 `docs/product-variants.md`。
 - **New Variant 的 SKU 是 `父款SKU|后缀`**（`createProductVariant`），建前必须同时查 `|` 与 `_` 两种写法——同一颜色出现两个商品会让库存与销量分散，唯一索引看不出来。
+- **Sync to Variants 只能勾选同步，不可改成默认全量覆盖**：186 个子款的重量/尺寸、114 个的进货价与父款不同是合理的（不同尺码），364 个在售子款挂在已停售父款下。字段清单在 `src/lib/products/variant-sync.ts`，**严禁加入** name / sku / image_url / model / upc / ebay_title / variant_label。同步重量或尺寸会清掉子款的待复测标记（规则 19）。
 - **一层、无套装**：由 `products_variant_guard` 触发器（`GO005`）强制。严禁在应用层「绕开」它去建两层关系——"一个父款加它的子款"是 Variants 页唯一能正确展示的形状。

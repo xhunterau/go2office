@@ -2,6 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import type { Database } from "@/lib/supabase/database.types"
 import { orLikePattern } from "@/lib/queries/search-params"
+import {
+  VARIANT_SYNC_COLUMNS,
+  countDifferences,
+  type VariantSyncKey,
+  type VariantSyncValues,
+} from "@/lib/products/variant-sync"
 
 type Client = SupabaseClient<Database>
 
@@ -141,4 +147,29 @@ export async function searchVariantCandidates(
   }
 
   return { candidates, error: null }
+}
+
+// What the Sync to Variants dialog needs: per option, how many variants differ
+// from the parent. Only fetched for a parent.
+export async function fetchVariantSyncCounts(
+  supabase: Client,
+  parentId: number
+): Promise<{ counts: Record<VariantSyncKey, number> | null; error: string | null }> {
+  const columns = VARIANT_SYNC_COLUMNS.join(", ")
+  const [parentResult, variantsResult] = await Promise.all([
+    supabase.from("products").select(columns).eq("id", parentId).maybeSingle(),
+    supabase.from("products").select(columns).eq("parent_product_id", parentId),
+  ])
+
+  const error = parentResult.error ?? variantsResult.error
+  if (error) return { counts: null, error: error.message }
+  if (!parentResult.data) return { counts: null, error: null }
+
+  return {
+    counts: countDifferences(
+      parentResult.data as unknown as VariantSyncValues,
+      (variantsResult.data ?? []) as unknown as VariantSyncValues[]
+    ),
+    error: null,
+  }
 }

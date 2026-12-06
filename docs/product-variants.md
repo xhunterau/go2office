@@ -78,7 +78,7 @@ and all of its variants, with each one's label and stock on hand.
 | The product is… | Available actions |
 |---|---|
 | A variant | **Change Parent** |
-| A parent | **New Variant**, **Add Existing**; edit a variant's label; remove a variant from the family |
+| A parent | **New Variant**, **Add Existing**, **Sync to Variants**; edit a variant's label; remove a variant from the family |
 | Standalone | **Set Parent**, **New Variant**, **Add Existing** |
 
 ### New Variant
@@ -105,6 +105,36 @@ directly:
 **Add Existing** links a product that already exists. Its SKU stays whatever it
 is: products created through `/products` get a generated SKU with no separator.
 
+### Sync to Variants
+
+**Sync to Variants** is offered only on a parent. It copies the fields you tick
+from the parent onto all of its variants.
+
+- **Fields offered:**
+
+  | Option | Ticked by default |
+  |---|---|
+  | brand, origin, supplier, description | yes |
+  | currency, purchase price, retail price, GST, weight, dimensions (L×W×H as one option), active | no |
+
+  Defaults are low-risk because many variants differ from their parent on
+  purpose. Measured at backfill time: 186 variants have a different weight or
+  dimensions (other sizes), 114 a different purchase price, and 364 active
+  variants sit under an inactive parent.
+- **Never offered:** name, SKU, image, model, UPC, eBay title, variant label.
+- **Before saving:** each option shows how many variants would change. Saving
+  then asks for confirmation through the global confirm dialog.
+- **What gets written:**
+  - Only variants that differ are updated, so a variant that already matches
+    keeps its `updated_at`.
+  - All the changes go in one UPDATE: every variant changes or none does.
+  - The returned row count is checked against the expected count (rule 22).
+- **Side effect:** changing weight or dimensions clears the variant's remeasure
+  flag (`products_remeasure_clear`, rule 19). The dialog warns about this.
+- **Code:**
+  - field list and comparison: `src/lib/products/variant-sync.ts`
+  - action: `syncVariantsFromParent`
+
 ## 5. Open items (as of 2026-12-06)
 
 - **27 variants have no `variant_label`.** List them with:
@@ -124,5 +154,5 @@ is: products created through `/products` get a generated SKU with no separator.
   - `GB02984SF_BL`: there is no parent product.
   - `GGB03217SF_D`: the SKU is probably a typo for `GB03217SF_D`.
 - **Not yet tried in a browser:** the Variants tab (Set / Change Parent,
-  New Variant, Add Existing, label edit, remove), and SKU aliases
+  New Variant, Add Existing, Sync to Variants, label edit, remove), and SKU aliases
   (product-page tab and the order-page "Link SKU to product").

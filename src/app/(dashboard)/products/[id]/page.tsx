@@ -12,7 +12,10 @@ import {
 } from "@/lib/queries/inventory"
 import { fetchLocationOptions } from "@/lib/queries/locations"
 import { fetchProductSkuAliases } from "@/lib/queries/product-sku-aliases"
-import { fetchVariantFamily } from "@/lib/queries/product-variants"
+import {
+  fetchVariantFamily,
+  fetchVariantSyncCounts,
+} from "@/lib/queries/product-variants"
 import {
   fetchKitComponentCosts,
   fetchProductPricing,
@@ -109,6 +112,13 @@ export default async function ProductDetailPage({
         : fetchVariantFamily(supabase, product),
     ])
 
+  // Only a parent can sync to its variants; the counts are skipped otherwise.
+  const isVariantParent =
+    product.parent_product_id === null && variants.family.variants.length > 0
+  const syncCounts = isVariantParent
+    ? await fetchVariantSyncCounts(supabase, product.id)
+    : { counts: null, error: null }
+
   // Hide the tab when the product is used nowhere, but keep it when the lookup
   // failed so the error is not swallowed silently.
   const showUsedInTab = usedIn.parents.length > 0 || usedIn.error !== null
@@ -166,7 +176,8 @@ export default async function ProductDetailPage({
           <ProductVariantsPanel
             product={product}
             family={variants.family}
-            error={variants.error}
+            syncCounts={syncCounts.counts}
+            error={variants.error ?? syncCounts.error}
           />
         }
         aliases={

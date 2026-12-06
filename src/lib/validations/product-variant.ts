@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { VARIANT_SYNC_KEYS } from "@/lib/products/variant-sync"
+
 // Mirrors the CHECK on products.variant_label.
 export const VARIANT_LABEL_MAX_LENGTH = 200
 
@@ -87,3 +89,17 @@ export function defaultVariantName(
 ): string {
   return parentName ? `${parentName} - ${label}` : label
 }
+
+// ---------------------------------------------------------------------------
+// Sync to Variants: copy chosen fields from a parent onto all its variants.
+// ---------------------------------------------------------------------------
+
+export const variantSyncFormSchema = z.object({
+  fields: z.array(z.enum(VARIANT_SYNC_KEYS)).min(1, "Choose at least one field"),
+})
+
+export type VariantSyncFormValues = z.infer<typeof variantSyncFormSchema>
+
+export const variantSyncSchema = variantSyncFormSchema.extend({
+  parent_product_id: z.coerce.number().int().positive("Parent is required"),
+})

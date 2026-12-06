@@ -18,8 +18,16 @@ import {
   defaultVariantName,
   newVariantSchema,
   variantSku,
+  variantSyncSchema,
   variantUpdateSchema,
 } from "@/lib/validations/product-variant"
+import {
+  VARIANT_SYNC_COLUMNS,
+  columnsFor,
+  differs,
+  syncPayload,
+  type VariantSyncValues,
+} from "@/lib/products/variant-sync"
 
 // Every member of the family shows the family, so the old parent, the new
 // parent and the variant itself are all refreshed.
@@ -219,4 +227,77 @@ export async function createProductVariant(
 
   revalidateFamily([parent_product_id, created.id])
   return { success: true, data: created }
+}
+
+// Copies the chosen fields from a parent onto every variant that differs, in a
+// single UPDATE -- all of them change or none do.
+//
+// Only differing variants are written, so an already-matching variant keeps
+// its updated_at. Changing weight or dimensions clears a variant's remeasure
+// flag (products_remeasure_clear, CLAUDE.md rule 19): the value changed, which
+// is what that trigger treats as "measured". The dialog says so.
+export async function syncVariantsFromParent(
+  input: unknown
+): Promise<ActionResult<{ updated: number }>> {
+  const parsed = variantSyncSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid input",
+    }
+  }
+  const { parent_product_id, fields } = parsed.data
+  const columns = columnsFor(fields)
+  const selected = VARIANT_SYNC_COLUMNS.join(", ")
+
+  const supabase = await createClient()
+
+  const [parentResult, variantsResult] = await Promise.all([
+    supabase
+      .from("products")
+      .select(`parent_product_id, ${selected}`)
+      .eq("id", parent_product_id)
+      .maybeSingle(),
+    supabase
+      .from("products")
+      .select(`id, ${selected}`)
+      .eq("parent_product_id", parent_product_id),
+  ])
+
+  const readError = parentResult.error ?? variantsResult.error
+  if (readError) return { success: false, error: readError.message }
+
+  const parent = parentResult.data as unknown as
+    | (VariantSyncValues & { parent_product_id: number | null })
+    | null
+  if (!parent) return { success: false, error: "Parent product not found" }
+  if (parent.parent_product_id !== null) {
+    return { success: false, error: "This product is a variant, not a parent." }
+  }
+
+  const variants = (variantsResult.data ?? []) as unknown as Array<
+    VariantSyncValues & { id: number }
+  >
+  const ids = variants.filter((v) => differs(parent, v, columns)).map((v) => v.id)
+  if (ids.length === 0) return { success: true, data: { updated: 0 } }
+
+  // Read back and compare counts (CLAUDE.md rule 22): RLS refuses an UPDATE by
+  // returning fewer rows, not by raising.
+  const { data: updated, error } = await supabase
+    .from("products")
+    .update(syncPayload(parent, columns))
+    .in("id", ids)
+    .eq("parent_product_id", parent_product_id)
+    .select("id")
+
+  if (error) return { success: false, error: error.message }
+  if ((updated ?? []).length !== ids.length) {
+    return {
+      success: false,
+      error: `Only ${(updated ?? []).length} of ${ids.length} variants were updated. Reload the page and try again.`,
+    }
+  }
+
+  revalidateFamily([parent_product_id, ...ids])
+  return { success: true, data: { updated: ids.length } }
 }

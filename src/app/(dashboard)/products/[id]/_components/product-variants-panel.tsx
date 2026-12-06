@@ -2,10 +2,19 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { CopyPlus, Layers, Link2, Pencil, Plus, Unlink } from "lucide-react"
+import {
+  CopyPlus,
+  Layers,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Unlink,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import type { VariantFamily, VariantMember } from "@/lib/queries/product-variants"
+import type { VariantSyncKey } from "@/lib/products/variant-sync"
 import { updateProductVariant } from "@/lib/actions/product-variant"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/providers/confirm-provider"
@@ -29,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ProductNewVariantDialog } from "./product-new-variant-dialog"
+import { ProductVariantSyncDialog } from "./product-variant-sync-dialog"
 import {
   ProductVariantDialog,
   type VariantDialogMode,
@@ -40,6 +50,7 @@ import {
 export function ProductVariantsPanel({
   product,
   family,
+  syncCounts,
   error,
 }: {
   product: {
@@ -50,12 +61,16 @@ export function ProductVariantsPanel({
     variant_label: string | null
   }
   family: VariantFamily
+  // Per sync option, how many variants differ from this parent. Null when the
+  // product is not a parent.
+  syncCounts: Record<VariantSyncKey, number> | null
   error: string | null
 }) {
   const confirm = useConfirm()
   const [isPending, startTransition] = React.useTransition()
   const [dialog, setDialog] = React.useState<VariantDialogMode | null>(null)
   const [newOpen, setNewOpen] = React.useState(false)
+  const [syncOpen, setSyncOpen] = React.useState(false)
 
   const isVariant = product.parent_product_id !== null
   const isParent = !isVariant && family.variants.length > 0
@@ -144,6 +159,17 @@ export function ProductVariantsPanel({
                 <Plus />
                 Add Existing
               </Button>
+              {isParent && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={() => setSyncOpen(true)}
+                >
+                  <RefreshCw />
+                  Sync to Variants
+                </Button>
+              )}
               <Button size="sm" disabled={isPending} onClick={() => setNewOpen(true)}>
                 <CopyPlus />
                 New Variant
@@ -225,6 +251,15 @@ export function ProductVariantsPanel({
           </div>
         )}
       </CardContent>
+
+      {syncOpen && (
+        <ProductVariantSyncDialog
+          parent={product}
+          variantCount={family.variants.length}
+          counts={syncCounts}
+          onOpenChange={setSyncOpen}
+        />
+      )}
 
       {newOpen && (
         <ProductNewVariantDialog parent={product} onOpenChange={setNewOpen} />
