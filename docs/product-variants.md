@@ -104,3 +104,25 @@ directly:
 
 **Add Existing** links a product that already exists. Its SKU stays whatever it
 is: products created through `/products` get a generated SKU with no separator.
+
+## 5. Open items (as of 2026-12-06)
+
+- **27 variants have no `variant_label`.** List them with:
+  ```sql
+  SELECT v.sku, v.name, p.sku AS parent_sku
+  FROM products v JOIN products p ON p.id = v.parent_product_id
+  WHERE v.variant_label IS NULL ORDER BY p.sku, v.sku;
+  ```
+  Labels have been suggested (e.g. `GB00656SF|S` → `S`, `GB00372SF|BK` →
+  `Black`) but not applied. Three groups need a decision first:
+  - `GB00045SF|S|*` are named "Giant", while the parent is "Black Forest".
+    They may be a different product rather than variants.
+  - `GB00324SF|S` is a "Seconds" (defective-stock) item. It is unclear whether
+    it counts as a variant.
+  - `GB02670SF_H` and `GB03177SF_X`: their style is unknown.
+- **Not linked:**
+  - `GB02984SF_BL`: there is no parent product.
+  - `GGB03217SF_D`: the SKU is probably a typo for `GB03217SF_D`.
+- **Not yet tried in a browser:** the Variants tab (Set / Change Parent,
+  New Variant, Add Existing, label edit, remove), and SKU aliases
+  (product-page tab and the order-page "Link SKU to product").
